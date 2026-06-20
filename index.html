@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ポモドーロタイマー</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --work-color: #e74c3c;
+      --break-color: #27ae60;
+      --long-break-color: #2980b9;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2rem;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      letter-spacing: 0.3em;
+      opacity: 0.6;
+      text-transform: uppercase;
+    }
+
+    /* Mode tabs */
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      background: rgba(255,255,255,0.06);
+      padding: 0.4rem;
+      border-radius: 999px;
+    }
+
+    .tab {
+      padding: 0.4rem 1.2rem;
+      border: none;
+      background: transparent;
+      color: #aaa;
+      border-radius: 999px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+
+    .tab.active {
+      background: var(--current-color);
+      color: white;
+      font-weight: 600;
+    }
+
+    /* Ring */
+    .ring-container {
+      position: relative;
+      width: 260px;
+      height: 260px;
+    }
+
+    svg.ring {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: rgba(255,255,255,0.08);
+      stroke-width: 10;
+    }
+
+    .ring-progress {
+      fill: none;
+      stroke: var(--current-color);
+      stroke-width: 10;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s linear, stroke 0.4s;
+    }
+
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.3rem;
+    }
+
+    .time-display {
+      font-size: 4rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -2px;
+    }
+
+    .phase-label {
+      font-size: 0.85rem;
+      opacity: 0.5;
+      letter-spacing: 0.15em;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+    }
+
+    .btn {
+      border: none;
+      cursor: pointer;
+      border-radius: 999px;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    .btn-main {
+      background: var(--current-color);
+      color: white;
+      font-size: 1.1rem;
+      padding: 0.9rem 3rem;
+      letter-spacing: 0.1em;
+    }
+
+    .btn-main:hover { opacity: 0.85; transform: scale(1.03); }
+
+    .btn-icon {
+      background: rgba(255,255,255,0.08);
+      color: #ccc;
+      font-size: 1.1rem;
+      width: 46px;
+      height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-icon:hover { background: rgba(255,255,255,0.14); }
+
+    /* Session dots */
+    .sessions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      transition: background 0.3s;
+    }
+
+    .dot.done { background: var(--work-color); }
+    .dot.current {
+      background: var(--current-color);
+      box-shadow: 0 0 6px var(--current-color);
+    }
+
+    /* Stats */
+    .stats {
+      display: flex;
+      gap: 2rem;
+      font-size: 0.8rem;
+      opacity: 0.5;
+    }
+
+    .stats span { text-align: center; }
+    .stats strong { display: block; font-size: 1.3rem; opacity: 0.9; }
+
+    /* Notification toast */
+    .toast {
+      position: fixed;
+      bottom: 2rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.15);
+      padding: 0.8rem 1.8rem;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+<h1>🍅 ポモドーロ</h1>
+
+<div class="tabs">
+  <button class="tab active" data-mode="work">作業</button>
+  <button class="tab" data-mode="break">休憩</button>
+  <button class="tab" data-mode="longBreak">長い休憩</button>
+</div>
+
+<div class="ring-container">
+  <svg class="ring" viewBox="0 0 260 260">
+    <circle class="ring-bg" cx="130" cy="130" r="115"/>
+    <circle class="ring-progress" id="ring" cx="130" cy="130" r="115"/>
+  </svg>
+  <div class="ring-center">
+    <div class="time-display" id="timeDisplay">25:00</div>
+    <div class="phase-label" id="phaseLabel">集中タイム</div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn btn-icon" id="resetBtn" title="リセット">↺</button>
+  <button class="btn btn-main" id="startBtn">開始</button>
+  <button class="btn btn-icon" id="skipBtn" title="スキップ">⏭</button>
+</div>
+
+<div class="sessions" id="sessionDots"></div>
+
+<div class="stats">
+  <span><strong id="statCompleted">0</strong>完了セッション</span>
+  <span><strong id="statTotal">0:00</strong>総作業時間</span>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const MODES = {
+    work:      { label: '集中タイム', minutes: 25, color: 'var(--work-color)' },
+    break:     { label: '休憩中',     minutes: 5,  color: 'var(--break-color)' },
+    longBreak: { label: '長い休憩',   minutes: 15, color: 'var(--long-break-color)' },
+  };
+  const SESSIONS_PER_CYCLE = 4;
+  const CIRCUMFERENCE = 2 * Math.PI * 115;
+
+  let mode = 'work';
+  let running = false;
+  let secondsLeft = MODES.work.minutes * 60;
+  let totalSeconds = secondsLeft;
+  let interval = null;
+  let completedSessions = 0;
+  let totalWorkSeconds = 0;
+  let sessionInCycle = 0;  // 0-3
+
+  const ring = document.getElementById('ring');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const phaseLabel = document.getElementById('phaseLabel');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  const sessionDots = document.getElementById('sessionDots');
+  const toast = document.getElementById('toast');
+  const statCompleted = document.getElementById('statCompleted');
+  const statTotal = document.getElementById('statTotal');
+
+  ring.style.strokeDasharray = CIRCUMFERENCE;
+
+  function setColor(color) {
+    document.documentElement.style.setProperty('--current-color', color);
+  }
+
+  function updateRing() {
+    const ratio = secondsLeft / totalSeconds;
+    ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - ratio);
+  }
+
+  function updateDisplay() {
+    const m = Math.floor(secondsLeft / 60);
+    const s = secondsLeft % 60;
+    timeDisplay.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    document.title = `${timeDisplay.textContent} — ポモドーロ`;
+    updateRing();
+  }
+
+  function renderDots() {
+    sessionDots.innerHTML = '';
+    for (let i = 0; i < SESSIONS_PER_CYCLE; i++) {
+      const d = document.createElement('div');
+      d.className = 'dot';
+      if (i < sessionInCycle) d.classList.add('done');
+      else if (i === sessionInCycle && mode === 'work') d.classList.add('current');
+      sessionDots.appendChild(d);
+    }
+  }
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3000);
+  }
+
+  function switchMode(newMode) {
+    mode = newMode;
+    running = false;
+    clearInterval(interval);
+    startBtn.textContent = '開始';
+    secondsLeft = MODES[newMode].minutes * 60;
+    totalSeconds = secondsLeft;
+    setColor(MODES[newMode].color);
+    phaseLabel.textContent = MODES[newMode].label;
+    document.querySelectorAll('.tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.mode === newMode);
+    });
+    updateDisplay();
+    renderDots();
+  }
+
+  function onComplete() {
+    running = false;
+    clearInterval(interval);
+    startBtn.textContent = '開始';
+
+    if (mode === 'work') {
+      completedSessions++;
+      statCompleted.textContent = completedSessions;
+      sessionInCycle = (sessionInCycle + 1) % SESSIONS_PER_CYCLE;
+      showToast('🎉 お疲れ様！休憩しましょう');
+      playBeep(440, 0.3);
+      setTimeout(() => playBeep(550, 0.2), 400);
+      switchMode(sessionInCycle === 0 ? 'longBreak' : 'break');
+    } else {
+      showToast('✅ 休憩終了！集中しましょう');
+      playBeep(330, 0.3);
+      switchMode('work');
+    }
+  }
+
+  function tick() {
+    if (mode === 'work') totalWorkSeconds++;
+    const m = Math.floor(totalWorkSeconds / 60);
+    const s = totalWorkSeconds % 60;
+    statTotal.textContent = `${m}:${String(s).padStart(2,'0')}`;
+
+    if (secondsLeft <= 0) {
+      onComplete();
+      return;
+    }
+    secondsLeft--;
+    updateDisplay();
+  }
+
+  startBtn.addEventListener('click', () => {
+    if (running) {
+      running = false;
+      clearInterval(interval);
+      startBtn.textContent = '再開';
+    } else {
+      running = true;
+      startBtn.textContent = '一時停止';
+      interval = setInterval(tick, 1000);
+    }
+  });
+
+  resetBtn.addEventListener('click', () => {
+    running = false;
+    clearInterval(interval);
+    startBtn.textContent = '開始';
+    secondsLeft = MODES[mode].minutes * 60;
+    totalSeconds = secondsLeft;
+    updateDisplay();
+  });
+
+  skipBtn.addEventListener('click', () => {
+    running = false;
+    clearInterval(interval);
+    secondsLeft = 0;
+    onComplete();
+  });
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => switchMode(tab.dataset.mode));
+  });
+
+  // Simple beep
+  function playBeep(freq, duration) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + duration);
+    } catch(e) {}
+  }
+
+  // Init
+  setColor(MODES.work.color);
+  ring.style.strokeDashoffset = 0;
+  updateDisplay();
+  renderDots();
+</script>
+</body>
+</html>
